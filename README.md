@@ -31,7 +31,9 @@ Można oba naraz. Tailscale wymaga włączonych **MagicDNS** i **HTTPS Certifica
 
 Przygotowanie (raz):
 1. Homebrew: polecenie ze strony https://brew.sh.
-2. Tailscale: aplikacja z https://tailscale.com/download/mac, zalogowana.
+2. Tailscale jako usługa systemowa (działa od startu Maca, bez logowania):
+   `brew install tailscale && sudo brew services start tailscale && sudo tailscale up`.
+   Aplikacja okienkowa z tailscale.com też zadziała, ale startuje dopiero po zalogowaniu.
 3. Ustawienia → Energia: bez automatycznego usypiania, start po awarii zasilania. Przy FileVault Mac po restarcie czeka na hasło, zanim cokolwiek wystartuje (planowany restart: `sudo fdesetup authrestart`).
 4. Opcjonalnie dla zdalnej administracji: Ustawienia → Ogólne → Udostępnianie → Logowanie zdalne.
 

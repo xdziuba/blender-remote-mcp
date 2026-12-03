@@ -53,9 +53,12 @@ gen_token() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'; }
 
 # Path of the tailscale CLI (Linux package, Homebrew, or the macOS app), empty if none
 tailscale_bin() {
-  if command -v tailscale >/dev/null 2>&1; then command -v tailscale
-  elif [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then echo /Applications/Tailscale.app/Contents/MacOS/Tailscale
-  fi
+  local p
+  for p in "$(command -v tailscale 2>/dev/null || true)" /opt/homebrew/bin/tailscale /usr/local/bin/tailscale \
+           /Applications/Tailscale.app/Contents/MacOS/Tailscale; do
+    if [ -n "$p" ] && [ -x "$p" ]; then echo "$p"; return 0; fi
+  done
+  return 0
 }
 
 # ts_run CLI USER ARGS...: the tailscale CLI, as USER when given (the macOS app's CLI talks to the

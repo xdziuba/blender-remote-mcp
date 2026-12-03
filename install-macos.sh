@@ -63,11 +63,14 @@ PREFIX="$(brew_run --prefix)"
 
 TS=""
 TS_NAME=""
+TS_USER=""
 if [ "$WITH_TAILSCALE" = 1 ]; then
   TS="$(tailscale_bin)"
-  [ -n "$TS" ] || die "brak Tailscale: zainstaluj aplikację (https://tailscale.com/download/mac) i zaloguj się"
-  TS_NAME="$(tailscale_dns_name "$TS" "$USER_NAME")"
-  [ -n "$TS_NAME" ] || die "Tailscale nie jest zalogowany albo nie ma MagicDNS (zaloguj się w aplikacji Tailscale)"
+  [ -n "$TS" ] || die "brak Tailscale: brew install tailscale && sudo brew services start tailscale && sudo tailscale up"
+  # CLI aplikacji okienkowej rozmawia z aplikacją zalogowanego użytkownika; tailscaled z Homebrew działa jako root
+  case "$TS" in /Applications/*) TS_USER="$USER_NAME" ;; esac
+  TS_NAME="$(tailscale_dns_name "$TS" "$TS_USER")"
+  [ -n "$TS_NAME" ] || die "Tailscale nie jest zalogowany albo nie ma MagicDNS (sudo tailscale up)"
 fi
 
 # ---------------------------------------------------------------- pakiety (Homebrew)
@@ -355,7 +358,7 @@ if [ "$START" = 1 ]; then
     if [ "$NGROK_READY" = 1 ]; then svc_reload ngrok; note "ngrok: $(svc_state ngrok) -> https://$DOMAIN/mcp"
     else note "ngrok czeka na authtoken: sudo ./manage.sh set-ngrok-token"; fi
   fi
-  [ "$WITH_TAILSCALE" = 1 ] && tailscale_serve "$TS" "$USER_NAME"
+  [ "$WITH_TAILSCALE" = 1 ] && tailscale_serve "$TS" "$TS_USER"
 fi
 
 step "Gotowe"
