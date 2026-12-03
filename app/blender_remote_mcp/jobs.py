@@ -259,7 +259,8 @@ class JobManager:
         self._persist(job)
         proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=jdir, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT, start_new_session=True, limit=1024 * 1024)
+            stderr=asyncio.subprocess.STDOUT, start_new_session=True, limit=1024 * 1024,
+            env={**os.environ, "BLENDER_MCP_CYCLES_DEVICE": self.settings.cycles_device})
         self._procs[job.id] = proc
         done_info = None
         last_persist = 0.0

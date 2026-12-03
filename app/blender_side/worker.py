@@ -71,9 +71,31 @@ def log(msg):
 # --------------------------------------------------------------------------- helpers
 
 
+CYCLES_DEVICE = "CPU"  # set from --cycles-device in main(): CPU, METAL, CUDA, OPTIX, HIP, ONEAPI
+CYCLES_GPU_OK = False
+
+
 def apply_prefs():
+    """Per-process preferences. read_factory_settings() resets them, so this runs after every load."""
+    global CYCLES_GPU_OK
     prefs = bpy.context.preferences
     prefs.filepaths.save_version = 0  # no .blend1 backups next to projects
+    CYCLES_GPU_OK = False
+    if CYCLES_DEVICE == "CPU":
+        return
+    try:
+        cprefs = prefs.addons["cycles"].preferences
+        cprefs.compute_device_type = CYCLES_DEVICE
+        cprefs.get_devices()
+        for d in cprefs.devices:
+            d.use = d.type == CYCLES_DEVICE
+            CYCLES_GPU_OK = CYCLES_GPU_OK or d.use
+    except (KeyError, TypeError, AttributeError) as e:
+        log(f"Cycles {CYCLES_DEVICE} unavailable, using CPU: {e}")
+
+
+def cycles_device_for_scene():
+    return "GPU" if CYCLES_GPU_OK else "CPU"
 
 
 def vec3(value, what):
@@ -189,7 +211,7 @@ def set_engine(scene, engine, samples=None):
     except TypeError as e:
         raise OpError(f"engine '{engine}' is not available in this Blender: {e}") from None
     if ident == "CYCLES":
-        scene.cycles.device = "CPU"
+        scene.cycles.device = cycles_device_for_scene()
         scene.cycles.use_denoising = True
         if samples:
             scene.cycles.samples = int(samples)
@@ -289,6 +311,8 @@ class Worker:
             return
         bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
         apply_prefs()
+        if bpy.context.scene.render.engine == "CYCLES":
+            bpy.context.scene.cycles.device = cycles_device_for_scene()
         self.current = name
 
     def unload(self):
@@ -322,6 +346,7 @@ class Worker:
             "python": sys.version.split()[0],
             "current_project": self.current,
             "default_engine": self.default_engine,
+            "cycles_device": CYCLES_DEVICE if CYCLES_GPU_OK else "CPU",
             "engines": [ENGINE_NAMES.get(e, e) for e in engines],
         }
 
@@ -395,7 +420,8 @@ class Worker:
             point_at(light, (0.0, 0.0, 0.8))
 
         # Factory Cycles uses 4096 samples: far too slow for this CPU. Sane defaults for both engines.
-        scene.cycles.samples, scene.cycles.use_denoising, scene.cycles.device = 64, True, "CPU"
+        scene.cycles.samples, scene.cycles.use_denoising = 64, True
+        scene.cycles.device = cycles_device_for_scene()
         scene.eevee.taa_render_samples = 64
         set_engine(scene, self.default_engine if engine == "auto" else engine)
         self.current = project
@@ -858,8 +884,13 @@ def main():
     p.add_argument("--socket", required=True)
     p.add_argument("--root", required=True)
     p.add_argument("--default-engine", default="cycles", choices=sorted(ENGINES))
+    p.add_argument("--cycles-device", default="CPU", type=str.upper,
+                   choices=["CPU", "METAL", "CUDA", "OPTIX", "HIP", "ONEAPI"])
     args = p.parse_args(argv)
+    global CYCLES_DEVICE
+    CYCLES_DEVICE = args.cycles_device
     apply_prefs()
+    log(f"Cycles device: {CYCLES_DEVICE if CYCLES_GPU_OK else 'CPU'} (requested {CYCLES_DEVICE})")
     serve(Worker(args.root, args.default_engine), args.socket)
 
 

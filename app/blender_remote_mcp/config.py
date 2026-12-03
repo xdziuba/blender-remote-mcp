@@ -8,11 +8,39 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 _CLIENT_RE = re.compile(r"^([a-z0-9][a-z0-9_-]{0,31}):([0-9a-f]{64}):([a-z+]*)$")
+CYCLES_DEVICES = frozenset({"CPU", "METAL", "CUDA", "OPTIX", "HIP", "ONEAPI"})
+DARWIN_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
+
+
+def default_blender_bin(platform: str = sys.platform) -> str:
+    return DARWIN_BLENDER if platform == "darwin" else "/usr/bin/blender"
+
+
+def read_env_file(path: str) -> dict[str, str]:
+    """KEY=VALUE lines (comments, blank lines and an optional `export ` are skipped).
+
+    launchd (macOS) cannot load an environment file the way systemd does, and plists are
+    world-readable, so the server reads its secrets from the file named in BLENDER_MCP_ENV_FILE.
+    """
+    values: dict[str, str] = {}
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip().removeprefix("export ").strip()
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+            values[key] = value
+    return values
 
 
 @dataclass(frozen=True)
@@ -28,6 +56,7 @@ class Settings:
     worker_socket: Path
     app_dir: Path
     blender_bin: str
+    cycles_device: str
     public_url: str
     allowed_hosts: tuple[str, ...]
     signing_key: bytes
@@ -64,7 +93,9 @@ def parse_clients(raw: str) -> tuple[Client, ...]:
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
-    env = os.environ if env is None else env
+    env = dict(os.environ if env is None else env)
+    if env.get("BLENDER_MCP_ENV_FILE"):
+        env.update(read_env_file(env["BLENDER_MCP_ENV_FILE"]))
 
     def required(key: str) -> str:
         value = env.get(key, "").strip()
@@ -76,11 +107,16 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if len(key) < 32:
         raise ValueError("BLENDER_MCP_SIGNING_KEY must be at least 32 bytes of hex")
     root = Path(env.get("BLENDER_MCP_ROOT", "/srv/blender-mcp"))
+    cycles_device = env.get("BLENDER_MCP_CYCLES_DEVICE", "CPU").strip().upper() or "CPU"
+    if cycles_device not in CYCLES_DEVICES:
+        raise ValueError(f"BLENDER_MCP_CYCLES_DEVICE must be one of {sorted(CYCLES_DEVICES)}")
     return Settings(
         root=root,
         worker_socket=Path(env.get("BLENDER_MCP_WORKER_SOCKET", str(root / "run" / "worker.sock"))),
         app_dir=Path(env.get("BLENDER_MCP_APP_DIR", str(Path(__file__).resolve().parent.parent))),
-        blender_bin=env.get("BLENDER_MCP_BLENDER_BIN", "/usr/bin/blender"),
+        blender_bin=env.get("BLENDER_MCP_BLENDER_BIN") or default_blender_bin(),
+        # Cycles render device; GPU types fall back to CPU inside Blender when none is found.
+        cycles_device=cycles_device,
         public_url=required("BLENDER_MCP_PUBLIC_URL").rstrip("/"),
         allowed_hosts=tuple(h.strip() for h in env.get("BLENDER_MCP_ALLOWED_HOSTS", "").split(",") if h.strip()),
         signing_key=key,

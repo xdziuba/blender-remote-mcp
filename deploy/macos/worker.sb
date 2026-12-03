@@ -1,0 +1,10 @@
+;; Sandbox for the Blender worker on macOS (sandbox-exec). The worker runs client-supplied
+;; Python (execute_blender_code), so it gets no IP networking at all. Unix-domain sockets stay
+;; allowed: the MCP server talks to the worker through one. File access is limited by the
+;; dedicated _blenderworker user instead (it owns only its home and the data directories).
+;; install-macos.sh tests this profile and starts the worker without it if Blender fails inside.
+(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*"))
+(deny network-inbound (local ip "*:*"))
+(deny network-bind (local ip "*:*"))

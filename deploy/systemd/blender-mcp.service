@@ -10,6 +10,8 @@ Group=blender-mcp
 SupplementaryGroups=render video
 UMask=0007
 EnvironmentFile=/etc/blender-mcp/server.env
+# BLENDER_MCP_CYCLES_DEVICE for render jobs (written by install.sh after the GPU test)
+EnvironmentFile=-/etc/blender-mcp/worker.env
 Environment=HOME=/var/lib/blender-mcp
 Environment=BLENDER_USER_RESOURCES=/var/lib/blender-mcp/blender
 Environment=PYTHONUNBUFFERED=1

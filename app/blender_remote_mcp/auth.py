@@ -18,6 +18,9 @@ from collections.abc import Iterable
 from .config import Client
 
 current_client: contextvars.ContextVar[Client | None] = contextvars.ContextVar("current_client", default=None)
+# Host header of the current request (e.g. the ngrok or tailnet name), so download links point back
+# through the same route the client used: a tailnet client then never spends ngrok bandwidth.
+current_host: contextvars.ContextVar[str | None] = contextvars.ContextVar("current_host", default=None)
 log = logging.getLogger("blender_remote_mcp.http")
 
 PUBLIC_PATHS = frozenset({"/healthz"})
@@ -71,10 +74,13 @@ class BearerAuthMiddleware:
             if client is None:
                 await _unauthorized(send_logged)
             else:
+                host = next((v for k, v in scope.get("headers", []) if k == b"host"), b"").decode("latin-1")
                 token = current_client.set(client)
+                host_token = current_host.set(host or None)
                 try:
                     await self.app(scope, receive, send_logged)
                 finally:
+                    current_host.reset(host_token)
                     current_client.reset(token)
         log.info("%s %s -> %s client=%s %.0fms", scope.get("method"), path, status,
                  client.name if client else "-", (time.monotonic() - started) * 1000)

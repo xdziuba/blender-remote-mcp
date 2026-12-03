@@ -13,7 +13,7 @@ from pathlib import Path
 
 from blender_remote_mcp import assets, signing
 from blender_remote_mcp.auth import BearerAuthMiddleware, current_client, find_client
-from blender_remote_mcp.config import load_settings, parse_clients
+from blender_remote_mcp.config import default_blender_bin, load_settings, parse_clients
 from blender_remote_mcp.jobs import JobManager, low_disk_message
 from blender_remote_mcp.maintenance import purge_stale_previews
 
@@ -123,6 +123,44 @@ class AssetUrlTest(unittest.TestCase):
         self.assertEqual(assets.safe_filename("..%2F..%2Fetc.glb"), "etc.glb")
         with self.assertRaises(assets.AssetError):
             assets.safe_filename("evil.py")
+
+
+class PlatformConfigTest(unittest.TestCase):
+    base = {"BLENDER_MCP_PUBLIC_URL": "https://x.test", "BLENDER_MCP_CLIENTS": f"a:{HASH_A}:",
+            "BLENDER_MCP_SIGNING_KEY": "ab" * 32}
+
+    def test_env_file_overrides_environment_and_parses_quotes(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as f:
+            f.write('# comment\nexport BLENDER_MCP_PUBLIC_URL="https://from-file.test"\n\n'
+                    "BLENDER_MCP_CYCLES_DEVICE=metal\nBLENDER_MCP_ALLOWED_HOSTS=a.ts.net,b.ngrok-free.dev\n")
+        try:
+            s = load_settings({**self.base, "BLENDER_MCP_ENV_FILE": f.name})
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(s.public_url, "https://from-file.test")
+        self.assertEqual(s.cycles_device, "METAL")
+        self.assertEqual(s.allowed_hosts, ("a.ts.net", "b.ngrok-free.dev"))
+
+    def test_blender_path_per_platform_and_device_validation(self):
+        self.assertEqual(default_blender_bin("darwin"), "/Applications/Blender.app/Contents/MacOS/Blender")
+        self.assertEqual(default_blender_bin("linux"), "/usr/bin/blender")
+        self.assertEqual(load_settings(self.base).cycles_device, "CPU")
+        with self.assertRaises(ValueError):
+            load_settings({**self.base, "BLENDER_MCP_CYCLES_DEVICE": "VULKAN"})
+
+    def test_download_links_follow_the_host_the_client_used(self):
+        from blender_remote_mcp.auth import current_host
+        from blender_remote_mcp.server import _public_base_url
+        s = load_settings({**self.base, "BLENDER_MCP_ALLOWED_HOSTS": "mac.tail1.ts.net,x.ngrok-free.dev"})
+        for host, expected in (("mac.tail1.ts.net", "https://mac.tail1.ts.net"),
+                               ("X.ngrok-free.dev", "https://x.ngrok-free.dev"),
+                               ("evil.example", "https://x.test"), (None, "https://x.test")):
+            token = current_host.set(host)
+            try:
+                self.assertEqual(_public_base_url(s), expected, host)
+            finally:
+                current_host.reset(token)
 
 
 class RetentionTest(unittest.TestCase):

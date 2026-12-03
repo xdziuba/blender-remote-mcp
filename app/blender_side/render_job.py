@@ -28,6 +28,27 @@ def set_media(image_settings, media):
         image_settings.media_type = media
 
 
+def configure_cycles_device():
+    """GPU for Cycles from BLENDER_MCP_CYCLES_DEVICE (METAL on a Mac, CUDA/OPTIX/HIP on Linux); CPU if absent."""
+    wanted = os.environ.get("BLENDER_MCP_CYCLES_DEVICE", "CPU").upper()
+    if wanted == "CPU":
+        return "CPU"
+    try:
+        cprefs = bpy.context.preferences.addons["cycles"].preferences
+        cprefs.compute_device_type = wanted
+        cprefs.get_devices()
+        found = False
+        for d in cprefs.devices:
+            d.use = d.type == wanted
+            found = found or d.use
+        if found:
+            emit("MCP_INFO", f"cycles device {wanted}")
+            return "GPU"
+    except (KeyError, TypeError, AttributeError) as e:
+        emit("MCP_WARN", f"cycles {wanted} unavailable: {e}")
+    return "CPU"
+
+
 def write_thumbnail(src, dst, max_size=512):
     try:
         img = bpy.data.images.load(src)
@@ -54,7 +75,7 @@ def main():
     if ov.get("engine"):
         r.engine = ENGINES[ov["engine"]]
     if r.engine == "CYCLES":
-        scene.cycles.device = "CPU"
+        scene.cycles.device = configure_cycles_device()
     if ov.get("samples"):
         if r.engine == "CYCLES":
             scene.cycles.samples = int(ov["samples"])

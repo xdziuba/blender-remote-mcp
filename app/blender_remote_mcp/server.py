@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 from . import __version__, assets, signing
-from .auth import BearerAuthMiddleware, current_client
+from .auth import BearerAuthMiddleware, current_client, current_host
 from .config import Settings
 from .jobs import JobError, JobManager, iso, low_disk_message
 from .worker_client import WorkerClient, WorkerError
@@ -63,6 +63,14 @@ class Keyframe(BaseModel):
     value: list[float] | float | bool = Field(
         description="[x, y, z] for location/rotation_deg/scale, a number for light_energy/lens_mm, "
                     "true/false for visible")
+
+
+def _public_base_url(settings: Settings) -> str:
+    """https://<host the client connected through>, if it is one of ours; else the configured URL."""
+    host = (current_host.get() or "").lower()
+    if host in {h.lower() for h in settings.allowed_hosts}:
+        return f"https://{host}"
+    return settings.public_url
 
 
 def _client_name() -> str:
@@ -439,7 +447,7 @@ def build_server(settings: Settings, worker: WorkerClient, jobs: JobManager) -> 
         path = jobs.output_path(job)
         if path is None:
             raise ToolError(f"job {job_id} is {job.status}; the result is available when status is 'done'")
-        url, exp = signing.signed_url(settings.public_url, settings.signing_key, job.id, path.name,
+        url, exp = signing.signed_url(_public_base_url(settings), settings.signing_key, job.id, path.name,
                                       settings.download_ttl_s)
         info = {
             "job_id": job.id,
