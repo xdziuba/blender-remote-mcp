@@ -1,0 +1,12 @@
+# ngrok agent config (v3) for blender-remote MCP. install.sh writes it to /etc/ngrok/ngrok.yml with @DOMAIN@ filled in.
+# The authtoken is NOT here: it comes from NGROK_AUTHTOKEN in /etc/ngrok/ngrok.env.
+version: 3
+agent:
+  update_check: false
+  # The local inspection UI (127.0.0.1:4040) would show request headers, bearer tokens included.
+  web_addr: false
+endpoints:
+  - name: blender-mcp
+    url: https://@DOMAIN@
+    upstream:
+      url: http://127.0.0.1:8000

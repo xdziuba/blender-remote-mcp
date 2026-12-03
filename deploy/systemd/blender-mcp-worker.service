@@ -1,0 +1,53 @@
+[Unit]
+Description=Blender worker for blender-remote MCP (headless, Unix socket only, no network)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=blender-worker
+Group=blender-mcp
+SupplementaryGroups=render video
+UMask=0007
+Environment=HOME=/var/lib/blender-worker
+Environment=BLENDER_USER_RESOURCES=/var/lib/blender-worker/blender
+Environment=BLENDER_MCP_DEFAULT_ENGINE=cycles
+EnvironmentFile=-/etc/blender-mcp/worker.env
+WorkingDirectory=/srv/blender-mcp/projects
+ExecStart=/usr/bin/blender -b --factory-startup --python /opt/blender-mcp/app/blender_side/worker.py -- \
+    --socket /srv/blender-mcp/run/worker.sock --root /srv/blender-mcp --default-engine ${BLENDER_MCP_DEFAULT_ENGINE}
+Restart=always
+RestartSec=2
+CPUWeight=200
+MemoryHigh=4500M
+MemoryMax=5G
+TasksMax=256
+
+# Sandbox: this process runs client-supplied Python (execute_blender_code).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/blender-mcp/projects /srv/blender-mcp/assets /srv/blender-mcp/run /var/lib/blender-worker
+InaccessiblePaths=-/srv/blender-mcp/jobs -/etc/blender-mcp -/etc/ngrok
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

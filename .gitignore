@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+# secrets never belong in the repo
+*.env
+tokens*

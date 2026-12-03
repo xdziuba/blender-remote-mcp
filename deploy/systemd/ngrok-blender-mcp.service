@@ -1,0 +1,43 @@
+[Unit]
+Description=ngrok HTTPS endpoint for blender-remote MCP (forwards only to 127.0.0.1:8000)
+Wants=network-online.target
+After=network-online.target blender-mcp.service
+
+[Service]
+Type=simple
+User=ngrok
+Group=ngrok
+# NGROK_AUTHTOKEN=... (root:root 0600, read by systemd before dropping privileges)
+EnvironmentFile=/etc/ngrok/ngrok.env
+Environment=HOME=/var/lib/ngrok
+StateDirectory=ngrok
+ExecStart=/usr/local/bin/ngrok start --all --config /etc/ngrok/ngrok.yml --log stdout --log-format logfmt
+Restart=always
+RestartSec=5
+
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/srv/blender-mcp -/etc/blender-mcp
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

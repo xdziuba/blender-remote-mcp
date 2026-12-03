@@ -1,0 +1,53 @@
+[Unit]
+Description=blender-remote MCP server (Streamable HTTP on 127.0.0.1:8000) and render job runner
+Wants=blender-mcp-worker.service
+After=network-online.target blender-mcp-worker.service
+
+[Service]
+Type=simple
+User=blender-mcp
+Group=blender-mcp
+SupplementaryGroups=render video
+UMask=0007
+EnvironmentFile=/etc/blender-mcp/server.env
+Environment=HOME=/var/lib/blender-mcp
+Environment=BLENDER_USER_RESOURCES=/var/lib/blender-mcp/blender
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/blender-mcp/app
+WorkingDirectory=/opt/blender-mcp/app
+ExecStart=/opt/blender-mcp/venv/bin/python -P -m blender_remote_mcp
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+MemoryHigh=8500M
+MemoryMax=9G
+TasksMax=512
+
+# Sandbox. Render jobs (Blender subprocesses) inherit it; they run with --disable-autoexec.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/blender-mcp /var/lib/blender-mcp
+InaccessiblePaths=-/etc/ngrok
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target
