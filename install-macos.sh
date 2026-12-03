@@ -76,6 +76,12 @@ fi
 # ---------------------------------------------------------------- pakiety (Homebrew)
 step "Pakiety (Homebrew jako $USER_NAME)"
 [ -x "$BLENDER" ] || brew_run install --cask blender
+# Gatekeeper: aplikacja pobrana z internetu ma atrybut quarantine i przy pierwszym uruchomieniu
+# wymaga okienka "Otworzyć?". Usługa startuje po restarcie bez zalogowanego użytkownika, więc
+# okienka nie ma komu pokazać i macOS odmawia ("eval requires a prompt but there is no logged in
+# user"). Zdejmujemy znacznik tylko z tej, podpisanej i notaryzowanej, aplikacji.
+spctl -a "/Applications/Blender.app" 2>/dev/null || die "Gatekeeper nie akceptuje podpisu Blender.app - przerwane"
+xattr -dr com.apple.quarantine "/Applications/Blender.app" 2>/dev/null || true
 PY="$PREFIX/bin/python3.13"
 [ -x "$PY" ] || brew_run install python@3.13
 note "$("$BLENDER" --version 2>/dev/null | head -1), $("$PY" --version)"
@@ -83,6 +89,7 @@ NGROK_BIN=""
 if [ "$WITH_NGROK" = 1 ]; then
   NGROK_BIN="$PREFIX/bin/ngrok"
   [ -x "$NGROK_BIN" ] || brew_run install --cask ngrok
+  xattr -d com.apple.quarantine "$(realpath "$NGROK_BIN")" 2>/dev/null || true  # jak wyżej, dla usługi bez logowania
   note "$("$NGROK_BIN" version)"
 fi
 
